@@ -5,8 +5,7 @@ import { after } from "next/server";
 
 import { resolveProfileName } from "@/lib/auth/profile";
 import { getCurrentMembership } from "@/lib/auth/session";
-import { formatTransactionNotificationText } from "@/lib/notifications/format";
-import { sendTransactionPushNotifications } from "@/lib/notifications/push";
+import { notifyNewTransaction } from "@/lib/notifications/notify";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import {
   readTransactionFormString,
@@ -48,22 +47,17 @@ export async function createTransactionAction(
 
   after(() => {
     try {
-      const notification = formatTransactionNotificationText(
-        context.actorName,
-        references.category.type,
-        validation.data.amount,
-        references.category.name,
-      );
-      return sendTransactionPushNotifications(context.supabase, {
-        title: notification.title,
-        body: notification.body,
-        url: "/transactions",
-      }).catch((pushError) => {
-        // Gửi push thất bại không được ảnh hưởng tới giao dịch đã lưu thành công.
-        console.error("Không thể gửi thông báo push cho giao dịch mới:", pushError);
+      return notifyNewTransaction(context.supabase, {
+        actor: { name: context.actorName, email: context.actorEmail },
+        type: references.category.type,
+        amount: validation.data.amount,
+        categoryName: references.category.name,
+      }).catch((notifyError) => {
+        // Gửi thông báo thất bại không được ảnh hưởng tới giao dịch đã lưu thành công.
+        console.error("Không thể gửi thông báo cho giao dịch mới:", notifyError);
       });
     } catch (syncError) {
-      console.error("Không thể chuẩn bị nội dung thông báo push:", syncError);
+      console.error("Không thể chuẩn bị thông báo cho giao dịch mới:", syncError);
     }
   });
 
@@ -157,6 +151,7 @@ async function getTransactionContext() {
     householdId,
     userId: membership.userId,
     actorName: resolveProfileName(membership.profile, membership.metadataFullName || membership.email.split("@")[0]),
+    actorEmail: membership.email,
     supabase: await createServerSupabaseClient(),
   };
 }

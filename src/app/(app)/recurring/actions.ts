@@ -1,8 +1,11 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 
+import { resolveProfileName } from "@/lib/auth/profile";
 import { getCurrentMembership } from "@/lib/auth/session";
+import { notifyRecurringMaterialized } from "@/lib/notifications/notify";
 import {
   readRecurringFormString,
   validateRecurringInput,
@@ -172,6 +175,21 @@ export async function materializeRecurringTransactionsAction(
   if (!report || report.generatedCount === 0) {
     return { status: "success", message: "Không có kỳ mới cần ghi." };
   }
+  after(() => {
+    try {
+      // Một tin tổng cho cả lần bấm, không phải một tin mỗi kỳ.
+      return notifyRecurringMaterialized({
+        actor: { name: context.actorName, email: context.actorEmail },
+        generatedCount: report.generatedCount,
+      }).catch((notifyError) => {
+        // Gửi thông báo thất bại không được ảnh hưởng tới các kỳ đã ghi thành công.
+        console.error("Không thể gửi thông báo cho giao dịch định kỳ:", notifyError);
+      });
+    } catch (syncError) {
+      console.error("Không thể chuẩn bị thông báo cho giao dịch định kỳ:", syncError);
+    }
+  });
+
   const remaining = report.remainingDueCount > 0
     ? ` Còn ${report.remainingDueCount} lịch quá hạn, bạn có thể ghi tiếp.`
     : "";
@@ -201,6 +219,8 @@ async function getRecurringContext() {
   return {
     householdId,
     userId: membership.userId,
+    actorName: resolveProfileName(membership.profile, membership.metadataFullName || membership.email.split("@")[0]),
+    actorEmail: membership.email,
     supabase: await createServerSupabaseClient(),
   };
 }

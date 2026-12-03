@@ -1,11 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-vi.mock("next/server", () => ({ after: vi.fn((callback: () => unknown) => { void callback(); }) }));
+// Giữ lại giá trị callback trả về. Mock cũ `void callback()` bỏ nó đi, nên không
+// test nào thấy được callback có reject hay không — xoá `.catch()` khỏi action mà
+// cả bộ test vẫn xanh.
+const { afterResults } = vi.hoisted(() => ({ afterResults: [] as unknown[] }));
+vi.mock("next/server", () => ({ after: vi.fn((callback: () => unknown) => { afterResults.push(callback()); }) }));
 vi.mock("@/lib/auth/session", () => ({ getCurrentMembership: vi.fn() }));
 vi.mock("@/lib/supabase/server", () => ({ createServerSupabaseClient: vi.fn() }));
-vi.mock("@/lib/notifications/format", () => ({ formatTransactionNotificationText: vi.fn() }));
-vi.mock("@/lib/notifications/push", () => ({ sendTransactionPushNotifications: vi.fn().mockResolvedValue(undefined) }));
+vi.mock("@/lib/notifications/notify", () => ({ notifyNewTransaction: vi.fn().mockResolvedValue(undefined) }));
 
 import {
   createTransactionAction,
@@ -13,19 +16,18 @@ import {
   updateTransactionAction,
 } from "./actions";
 import { getCurrentMembership } from "@/lib/auth/session";
-import { formatTransactionNotificationText } from "@/lib/notifications/format";
-import { sendTransactionPushNotifications } from "@/lib/notifications/push";
+import { notifyNewTransaction } from "@/lib/notifications/notify";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { initialTransactionActionState } from "@/lib/transactions/action-state";
 
 const getMembership = vi.mocked(getCurrentMembership);
 const createClient = vi.mocked(createServerSupabaseClient);
-const formatNotification = vi.mocked(formatTransactionNotificationText);
-const sendPush = vi.mocked(sendTransactionPushNotifications);
+const notify = vi.mocked(notifyNewTransaction);
 
 describe("transaction actions", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    afterResults.length = 0;
     getMembership.mockResolvedValue({
       userId: "user-1",
       email: "an@example.com",
@@ -33,10 +35,7 @@ describe("transaction actions", () => {
       profile: { household_id: "household-1" },
       household: { id: "household-1" },
     } as never);
-    formatNotification.mockReturnValue({
-      title: "Giao dịch mới",
-      body: "Bạn đã tạo một giao dịch mới",
-    } as never);
+    notify.mockResolvedValue(undefined);
   });
 
   it("không gọi Supabase khi số tiền hoặc liên kết thiếu", async () => {
@@ -88,7 +87,7 @@ describe("transaction actions", () => {
     });
   });
 
-  it("vẫn trả success dù gửi thông báo push thất bại", async () => {
+  it("vẫn trả success dù gửi thông báo thất bại", async () => {
     const categoryQuery = createChain({ data: { id: "cat-1", household_id: "household-1", name: "Ăn uống", type: "expense" }, error: null });
     const memberQuery = createChain({ data: { id: "user-1", household_id: "household-1" }, error: null });
     const insertQuery = createChain({ data: { id: "tx-new" }, error: null });
@@ -99,7 +98,7 @@ describe("transaction actions", () => {
         .mockReturnValueOnce(insertQuery),
     };
     createClient.mockResolvedValue(client as never);
-    sendPush.mockRejectedValueOnce(new Error("push failed"));
+    notify.mockRejectedValueOnce(new Error("notify failed"));
 
     const result = await createTransactionAction(
       initialTransactionActionState,
@@ -113,10 +112,15 @@ describe("transaction actions", () => {
     );
 
     expect(result.status).toBe("success");
-    expect(sendPush).toHaveBeenCalledOnce();
+    expect(notify).toHaveBeenCalledOnce();
+    // after() không được để lọt một rejection nào: trên Next thật đó là một
+    // unhandled rejection trong request đã trả về xong.
+    await expect(Promise.all(afterResults)).resolves.toBeInstanceOf(Array);
   });
 
-  it("vẫn trả success dù format nội dung thông báo throw lỗi", async () => {
+  it("vẫn trả success dù lớp thông báo throw đồng bộ", async () => {
+    // try/catch bao ngoài after() vẫn phải còn: một lỗi ném đồng bộ trước khi
+    // có promise nào sẽ không bị .catch() nào bắt.
     const categoryQuery = createChain({ data: { id: "cat-1", household_id: "household-1", name: "Ăn uống", type: "expense" }, error: null });
     const memberQuery = createChain({ data: { id: "user-1", household_id: "household-1" }, error: null });
     const insertQuery = createChain({ data: { id: "tx-new" }, error: null });
@@ -127,7 +131,7 @@ describe("transaction actions", () => {
         .mockReturnValueOnce(insertQuery),
     };
     createClient.mockResolvedValue(client as never);
-    formatNotification.mockImplementationOnce(() => { throw new Error("format failed"); });
+    notify.mockImplementationOnce(() => { throw new Error("notify exploded"); });
 
     const result = await createTransactionAction(
       initialTransactionActionState,
@@ -141,6 +145,39 @@ describe("transaction actions", () => {
     );
 
     expect(result.status).toBe("success");
+  });
+
+  it("gọi notifyNewTransaction đúng một lần với đúng actor", async () => {
+    const categoryQuery = createChain({ data: { id: "cat-1", household_id: "household-1", name: "Ăn uống", type: "expense" }, error: null });
+    const memberQuery = createChain({ data: { id: "user-1", household_id: "household-1" }, error: null });
+    const insertQuery = createChain({ data: { id: "tx-new" }, error: null });
+    const client = {
+      from: vi.fn()
+        .mockReturnValueOnce(categoryQuery)
+        .mockReturnValueOnce(memberQuery)
+        .mockReturnValueOnce(insertQuery),
+    };
+    createClient.mockResolvedValue(client as never);
+
+    await createTransactionAction(
+      initialTransactionActionState,
+      makeFormData({
+        amountExpression: "45000",
+        categoryId: "cat-1",
+        userId: "user-1",
+        transactionDate: "2026-08-03",
+        note: "",
+      }),
+    );
+
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(notify).toHaveBeenCalledWith(client, {
+      // email phải đi kèm, nếu không quy tắc TELEGRAM_OWNER_EMAIL không bao giờ khớp.
+      actor: { name: "An", email: "an@example.com" },
+      type: "expense",
+      amount: 45000,
+      categoryName: "Ăn uống",
+    });
   });
 
   it("update luôn kèm household hiện tại", async () => {
