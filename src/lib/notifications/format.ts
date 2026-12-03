@@ -11,3 +11,7 @@ export function formatTransactionNotificationText(
     body: `${actorName} đã thêm khoản ${typeLabel} ${amountLabel} đ · ${categoryName}`,
   };
 }
+
+export function formatRecurringNotificationText(actorName: string, generatedCount: number): string {
+  return `${actorName} vừa ghi ${generatedCount} giao dịch định kỳ.`;
+}

@@ -1,10 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+// Giữ lại giá trị callback trả về. Mock cũ `void callback()` bỏ nó đi, nên không
+// test nào thấy được callback có reject hay không — xoá `.catch()` khỏi action mà
+// cả bộ test vẫn xanh.
+const { afterResults } = vi.hoisted(() => ({ afterResults: [] as unknown[] }));
+vi.mock("next/server", () => ({ after: vi.fn((callback: () => unknown) => { afterResults.push(callback()); }) }));
+vi.mock("@/lib/notifications/notify", () => ({ notifyRecurringMaterialized: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("@/lib/auth/session", () => ({ getCurrentMembership: vi.fn() }));
 vi.mock("@/lib/supabase/server", () => ({ createServerSupabaseClient: vi.fn() }));
 
 import { getCurrentMembership } from "@/lib/auth/session";
+import { notifyRecurringMaterialized } from "@/lib/notifications/notify";
 import { initialRecurringActionState } from "@/lib/recurring/action-state";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import {
@@ -15,10 +22,12 @@ import {
 
 const membershipMock = vi.mocked(getCurrentMembership);
 const clientMock = vi.mocked(createServerSupabaseClient);
+const notifyMock = vi.mocked(notifyRecurringMaterialized);
 
 describe("recurring actions", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    afterResults.length = 0;
     membershipMock.mockResolvedValue({
       userId: "user-1",
       email: "an@example.com",
@@ -26,6 +35,7 @@ describe("recurring actions", () => {
       profile: { household_id: "household-1" },
       household: { id: "household-1" },
     } as never);
+    notifyMock.mockResolvedValue(undefined);
   });
 
   it("không gọi Supabase khi rule không hợp lệ", async () => {
@@ -115,6 +125,46 @@ describe("recurring actions", () => {
       status: "success",
       message: "Đã ghi 3 giao dịch đến hạn. Còn 1 lịch quá hạn, bạn có thể ghi tiếp.",
     });
+    expect(notifyMock).toHaveBeenCalledTimes(1);
+    expect(notifyMock).toHaveBeenCalledWith({
+      actor: { name: "An", email: "an@example.com" },
+      generatedCount: 3,
+    });
+  });
+
+  it("không gửi thông báo khi không có kỳ nào được ghi", async () => {
+    const rpc = vi.fn().mockResolvedValue({
+      data: { generatedCount: 0, existingCount: 0, remainingDueCount: 0 },
+      error: null,
+    });
+    clientMock.mockResolvedValue({ rpc } as never);
+
+    const result = await materializeRecurringTransactionsAction(
+      initialRecurringActionState,
+      makeFormData({ ruleId: "rule-1" }),
+    );
+
+    expect(result.status).toBe("success");
+    expect(notifyMock).not.toHaveBeenCalled();
+  });
+
+  it("vẫn trả success dù gửi thông báo thất bại", async () => {
+    const rpc = vi.fn().mockResolvedValue({
+      data: { generatedCount: 2, existingCount: 0, remainingDueCount: 0 },
+      error: null,
+    });
+    clientMock.mockResolvedValue({ rpc } as never);
+    notifyMock.mockRejectedValueOnce(new Error("notify failed"));
+
+    const result = await materializeRecurringTransactionsAction(
+      initialRecurringActionState,
+      makeFormData({ ruleId: "rule-1" }),
+    );
+
+    expect(result.status).toBe("success");
+    // after() không được để lọt một rejection nào: trên Next thật đó là một
+    // unhandled rejection trong request đã trả về xong.
+    await expect(Promise.all(afterResults)).resolves.toBeInstanceOf(Array);
   });
 });
 
