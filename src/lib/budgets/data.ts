@@ -19,6 +19,7 @@ export type BudgetView = {
   categoryIcon: string;
   categorySortOrder: number;
   amount: number;
+  note: string | null;
   displayOrder: number;
   spent: number;
 };
@@ -53,7 +54,7 @@ export async function getBudgetPageData(
       .order("name", { ascending: true }),
     supabase
       .from("budgets")
-      .select("id, category_id, amount, display_order")
+      .select("id, category_id, amount, display_order, note")
       .eq("household_id", householdId)
       .eq("month", bounds.month)
       .eq("year", bounds.year),
@@ -88,6 +89,7 @@ export async function getBudgetPageData(
         categoryIcon: category.icon,
         categorySortOrder: category.sortOrder,
         amount: finiteNumber(budget?.amount),
+        note: budget?.note ?? null,
         displayOrder: budget?.display_order ?? categoryIndex,
         spent: finiteNumber(spentByCategoryId.get(category.id)),
       } satisfies BudgetView;

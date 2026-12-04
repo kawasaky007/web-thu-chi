@@ -49,6 +49,7 @@ export type Database = {
           household_id: string
           id: string
           month: number
+          note: string | null
           updated_at: string | null
           year: number
         }
@@ -61,6 +62,7 @@ export type Database = {
           household_id: string
           id?: string
           month: number
+          note?: string | null
           updated_at?: string | null
           year: number
         }
@@ -73,6 +75,7 @@ export type Database = {
           household_id?: string
           id?: string
           month?: number
+          note?: string | null
           updated_at?: string | null
           year?: number
         }

@@ -32,6 +32,7 @@ const data = {
       categoryIcon: "food",
       categorySortOrder: 1,
       amount: 3000000,
+      note: "Tháng này tăng vì Tết",
       displayOrder: 0,
       spent: 1200000,
     },
@@ -43,6 +44,7 @@ const data = {
       categoryIcon: "transport",
       categorySortOrder: 2,
       amount: 1500000,
+      note: null,
       displayOrder: 1,
       spent: 400000,
     },
@@ -54,6 +56,7 @@ const data = {
       categoryIcon: "shopping",
       categorySortOrder: 3,
       amount: 0,
+      note: null,
       displayOrder: 2,
       spent: 0,
     },
@@ -101,5 +104,36 @@ describe("BudgetsManager reorder", () => {
     await waitFor(() => expect(reorderBudgetsAction).toHaveBeenCalledOnce());
     const formData = vi.mocked(reorderBudgetsAction).mock.calls[0][1];
     expect(JSON.parse(String(formData.get("orderedIds")))).toEqual(["budget-transport", "budget-food"]);
+  });
+});
+
+describe("BudgetsManager ghi chú", () => {
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("hiện ghi chú trên dòng ngân sách có ghi chú", () => {
+    renderManager();
+
+    const rows = within(screen.getByRole("list", { name: "Ngân sách đã thiết lập" })).getAllByRole("listitem");
+    expect(rows[0]).toHaveTextContent("Tháng này tăng vì Tết");
+  });
+
+  it("không hiện gì thêm trên dòng ngân sách không có ghi chú", () => {
+    renderManager();
+
+    const rows = within(screen.getByRole("list", { name: "Ngân sách đã thiết lập" })).getAllByRole("listitem");
+    expect(rows[1]).not.toHaveTextContent("Tháng này tăng vì Tết");
+    expect(within(rows[1]).queryByTestId("budget-note")).not.toBeInTheDocument();
+  });
+
+  it("mở form sửa thì ô ghi chú có sẵn ghi chú cũ và giới hạn 240 ký tự", () => {
+    renderManager();
+
+    fireEvent.click(screen.getByRole("button", { name: "Sửa ngân sách Ăn uống" }));
+
+    const textarea = screen.getByLabelText("Ghi chú");
+    expect(textarea).toHaveValue("Tháng này tăng vì Tết");
+    expect(textarea).toHaveAttribute("maxlength", "240");
   });
 });

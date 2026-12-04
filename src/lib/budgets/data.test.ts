@@ -7,7 +7,13 @@ import {
   shiftMonth,
   summarizeBudgetRows,
 } from "@/lib/budgets/data";
-import { parseBudgetAmount, parseOrderedIds, validateBudgetMonth } from "@/lib/budgets/validation";
+import {
+  BUDGET_NOTE_MAX_LENGTH,
+  parseBudgetAmount,
+  parseBudgetNote,
+  parseOrderedIds,
+  validateBudgetMonth,
+} from "@/lib/budgets/validation";
 import { resolveBudgetCloneSource } from "@/lib/budgets/clone";
 
 describe("budget data", () => {
@@ -33,6 +39,19 @@ describe("budget data", () => {
 
   it("keeps display order before category fallback", () => {
     expect(compareBudgetView({ displayOrder: 1, categorySortOrder: 99, categoryName: "B" }, { displayOrder: 2, categorySortOrder: 0, categoryName: "A" })).toBeLessThan(0);
+  });
+
+  it("chuẩn hoá ghi chú ngân sách và chặn ghi chú quá dài", () => {
+    expect(parseBudgetNote("  Tháng này tăng vì Tết  ")).toEqual({ note: "Tháng này tăng vì Tết" });
+    expect(parseBudgetNote("")).toEqual({ note: null });
+    expect(parseBudgetNote("   \t\n ")).toEqual({ note: null });
+    expect(parseBudgetNote("Về quê\nđổ xăng  hai  lần")).toEqual({ note: "Về quê đổ xăng hai lần" });
+    expect(parseBudgetNote("a".repeat(BUDGET_NOTE_MAX_LENGTH))).toEqual({ note: "a".repeat(240) });
+    expect(parseBudgetNote("a".repeat(BUDGET_NOTE_MAX_LENGTH + 1))).toBeNull();
+    // Giới hạn đếm trên chuỗi ĐÃ chuẩn hoá, không phải chuỗi thô: 243 ký tự thô
+    // nhưng 240 sau khi trim thì vẫn phải nhận. Không có dòng này, đổi phép đo
+    // sang value.length vẫn xanh cả bộ test.
+    expect(parseBudgetNote("a".repeat(BUDGET_NOTE_MAX_LENGTH) + "   ")).toEqual({ note: "a".repeat(240) });
   });
 
   it("rejects duplicate or malformed reorder ids", () => {
