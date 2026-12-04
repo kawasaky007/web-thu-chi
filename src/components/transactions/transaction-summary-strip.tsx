@@ -13,6 +13,12 @@ export function capBannerCopy(cap: number) {
 }
 
 const CAP_BANNER_COPY = capBannerCopy(MONTH_ROW_CAP);
+
+// Ba ô dàn ngang chỉ vừa khi số tiền ngắn. Đo ở 375px: hộp chữ còn 83px, trong khi
+// "1.000.000.000 đ" cần 106px ở cỡ 12px — và vẫn cần 88px nếu hạ cỡ chữ xuống 10px.
+// Không cỡ chữ nào cứu được ba cột, nên dưới sm xếp hai cột: hộp chữ lên ~116px kể
+// cả ở 320px. Từ sm trở lên card rộng ra, ba cột vừa thoải mái nên giữ nguyên.
+export const SUMMARY_GRID_CLASS = "grid grid-cols-2 gap-2 sm:grid-cols-3";
 // Dùng chung buildDelta của analytics để nhãn mới/hết/không đổi và cách làm tròn chỉ có một nơi định nghĩa.
 function deltaText(current: number, previous: number) {
   return buildDelta(current, previous).deltaLabel;
@@ -44,7 +50,7 @@ function MoneyCell({ label, tone, amount, inScope, filtered, previousAmount }: M
       role="group"
     >
       <p className="text-[0.68rem] font-bold uppercase tracking-[0.12em] text-ink/52">{label}</p>
-      <p className={cn("mt-1 truncate text-sm font-extrabold", inScope && amount !== 0 ? tone : "text-ink/46")}>{value}</p>
+      <p className={cn("mt-1 text-[clamp(0.75rem,3.1vw,0.875rem)] font-extrabold", inScope && amount !== 0 ? tone : "text-ink/46")}>{value}</p>
       {delta ? <p className="mt-0.5 truncate text-[0.68rem] font-semibold text-ink/52">{delta}</p> : null}
     </div>
   );
@@ -74,7 +80,7 @@ export function TransactionSummaryStrip({
         </div>
       ) : null}
 
-      <div className="grid grid-cols-3 gap-2">
+      <div className={SUMMARY_GRID_CLASS}>
         <MoneyCell
           amount={analytics.expense}
           filtered={analytics.filtered}
@@ -93,7 +99,7 @@ export function TransactionSummaryStrip({
         />
         <div
           aria-label={`Số khoản: ${countName}`}
-          className="min-w-0 rounded-2xl border border-forest/10 bg-paper-raised/82 px-3 py-2.5"
+          className="col-span-2 min-w-0 rounded-2xl border border-forest/10 bg-paper-raised/82 px-3 py-2.5 sm:col-span-1"
           role="group"
         >
           <p className="text-[0.68rem] font-bold uppercase tracking-[0.12em] text-ink/52">Số khoản</p>
