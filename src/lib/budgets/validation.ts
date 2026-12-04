@@ -1,5 +1,3 @@
-export type BudgetField = "categoryId" | "amount" | "month" | "orderedIds";
-
 export function readBudgetFormString(formData: FormData, key: string) {
   const value = formData.get(key);
   return typeof value === "string" ? value.trim() : "";
@@ -14,6 +12,18 @@ export function parseBudgetAmount(value: string) {
   const amount = Number(normalized);
   if (!Number.isFinite(amount) || amount < 0 || amount > 1_000_000_000_000) return null;
   return Math.round(amount);
+}
+
+export const BUDGET_NOTE_MAX_LENGTH = 240;
+
+// Trả null khi ghi chú quá dài, và { note: null } khi ghi chú hợp lệ nhưng rỗng.
+// Hai trạng thái này phải phân biệt được: một cái là lỗi của người dùng, một cái
+// là "không có ghi chú" — và "không có ghi chú" vẫn phải được ghi xuống DB thành
+// null để xoá được ghi chú cũ.
+export function parseBudgetNote(value: string): { note: string | null } | null {
+  const note = value.trim().replace(/\s+/g, " ");
+  if (note.length > BUDGET_NOTE_MAX_LENGTH) return null;
+  return { note: note || null };
 }
 
 export function validateBudgetMonth(value: string) {

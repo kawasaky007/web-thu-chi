@@ -6,12 +6,19 @@ import { getCurrentMembership } from "@/lib/auth/session";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { resolveBudgetCloneSource } from "@/lib/budgets/clone";
 import {
+  BUDGET_NOTE_MAX_LENGTH,
   parseBudgetAmount,
+  parseBudgetNote,
   parseOrderedIds,
   readBudgetFormString,
   validateBudgetMonth,
 } from "@/lib/budgets/validation";
 import type { BudgetActionState } from "@/lib/budgets/action-state";
+
+// Một chỗ duy nhất: câu này xuất hiện cả khi TypeScript chặn trước và khi
+// ràng buộc budgets_note_check của Postgres chặn sau. Đổi hằng số mà quên
+// một trong hai thì câu chữ sẽ nói dối.
+const NOTE_TOO_LONG_MESSAGE = `Ghi chú tối đa ${BUDGET_NOTE_MAX_LENGTH} ký tự.`;
 
 export async function upsertBudgetAction(
   _previousState: BudgetActionState,
@@ -22,13 +29,15 @@ export async function upsertBudgetAction(
   const amountValue = readBudgetFormString(formData, "amount");
   const month = validateBudgetMonth(monthValue);
   const amount = parseBudgetAmount(amountValue);
-  if (!categoryId || !month || amount === null) {
+  const noteResult = parseBudgetNote(readBudgetFormString(formData, "note"));
+  if (!categoryId || !month || amount === null || noteResult === null) {
     return {
       status: "error",
       fieldErrors: {
         categoryId: categoryId ? undefined : "Vui lòng chọn danh mục chi tiêu.",
         month: month ? undefined : "Tháng ngân sách không hợp lệ.",
         amount: amount === null ? "Nhập số tiền ngân sách hợp lệ (có thể là 0)." : undefined,
+        note: noteResult === null ? NOTE_TOO_LONG_MESSAGE : undefined,
       },
     };
   }
@@ -60,7 +69,7 @@ export async function upsertBudgetAction(
   if (existing) {
     const { error } = await context.supabase
       .from("budgets")
-      .update({ amount, updated_at: new Date().toISOString() })
+      .update({ amount, note: noteResult.note, updated_at: new Date().toISOString() })
       .eq("id", existing.id)
       .eq("household_id", context.householdId);
     if (error) return mapBudgetError(error);
@@ -82,6 +91,7 @@ export async function upsertBudgetAction(
       month: month.month,
       year: month.year,
       amount,
+      note: noteResult.note,
       display_order: (lastBudget?.display_order ?? -1) + 1,
       created_by: context.userId,
     });
@@ -190,6 +200,15 @@ function mapBudgetError(error: { code?: string; message?: string }): BudgetActio
       return { status: "error", message: "Ngân sách danh mục này đã tồn tại trong tháng đã chọn." };
     case "23503":
       return { status: "error", message: "Danh mục hoặc household của ngân sách không hợp lệ." };
+    case "23514":
+      // check_violation. budgets_note_check là ràng buộc ta tự đặt, nhưng bảng
+      // có thể mang ràng buộc khác nên phải phân biệt theo tên, không đoán.
+      return {
+        status: "error",
+        message: error.message?.includes("budgets_note_check")
+          ? NOTE_TOO_LONG_MESSAGE
+          : "Dữ liệu ngân sách không hợp lệ.",
+      };
     case "42501":
       return { status: "error", message: "Bạn không có quyền xử lý ngân sách này." };
     case "22023":
