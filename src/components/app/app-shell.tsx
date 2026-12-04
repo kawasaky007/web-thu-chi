@@ -13,6 +13,7 @@ import type { NotificationTransactionItem } from "@/lib/notifications/data";
 import type { CategoryOption, MemberOption } from "@/lib/transactions/data";
 import { LogoutButton } from "@/components/auth/logout-button";
 import { Button } from "@/components/ui/button";
+import { MAIN_CONTENT_CLASS, MOBILE_FAB_POSITION_CLASS } from "@/components/app/app-shell-layout";
 import { RecurringReminderNotifier } from "@/components/recurring/recurring-reminder-notifier";
 
 export function AppShell({
@@ -108,21 +109,21 @@ export function AppShell({
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-6xl px-4 pb-32 pt-6 sm:px-6 sm:pt-8 lg:px-8 lg:pb-12" id="main-content" tabIndex={-1}>
+        <main className={MAIN_CONTENT_CLASS} id="main-content" tabIndex={-1}>
           {children}
         </main>
       </div>
 
       <Button
         aria-label="Thêm giao dịch"
-        className="fixed bottom-[calc(6.6rem+env(safe-area-inset-bottom))] right-4 z-30 size-14 rounded-full p-0 sm:hidden"
+        className={`${MOBILE_FAB_POSITION_CLASS} right-4`}
         onClick={() => setQuickAddOpen(true)}
       >
         <Plus aria-hidden="true" className="size-6" />
       </Button>
       <Button
         aria-label="Mở trợ lý Thu Chi"
-        className="fixed bottom-[calc(6.6rem+env(safe-area-inset-bottom))] left-4 z-30 size-14 rounded-full bg-yellow p-0 text-ink shadow-[0_14px_32px_rgba(31,61,43,0.22)] hover:bg-yellow/86 sm:hidden"
+        className={`${MOBILE_FAB_POSITION_CLASS} left-4 bg-yellow text-ink shadow-[0_14px_32px_rgba(31,61,43,0.22)] hover:bg-yellow/86`}
         onClick={() => setAssistantOpen(true)}
       >
         <MessageCircle aria-hidden="true" className="size-6" />
