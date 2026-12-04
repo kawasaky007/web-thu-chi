@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { reorderBudgetsAction } from "@/app/(app)/budgets/actions";
-import { BudgetsManager } from "@/components/budgets/budgets-manager";
+import { BudgetsManager, statusParts } from "@/components/budgets/budgets-manager";
 import { ToastProvider } from "@/components/ui/toast";
 
 vi.mock("next/navigation", () => ({
@@ -135,5 +135,51 @@ describe("BudgetsManager ghi chú", () => {
     const textarea = screen.getByLabelText("Ghi chú");
     expect(textarea).toHaveValue("Tháng này tăng vì Tết");
     expect(textarea).toHaveAttribute("maxlength", "240");
+  });
+});
+
+// Cùng bất biến với dải CHI–THU: `truncate` để cắt chữ còn nghĩa khi mất đuôi,
+// không phải để cắt số. Câu "Vượt ngân sách 1.234.567 đ" đặt số ở CUỐI nên
+// truncate ăn đúng vào con số — thứ duy nhất trong câu không đoán được.
+describe("BudgetsManager câu trạng thái", () => {
+  it("tách số tiền vượt ra khỏi nhãn để nhãn co được mà số thì không", () => {
+    expect(statusParts({ ...data.budgets[0], amount: 1000000, spent: 3500000 }, 3.5)).toEqual({
+      label: "Vượt ngân sách",
+      value: "2.500.000 đ",
+    });
+  });
+
+  it("tách cả phần trăm, vì phần trăm cũng là con số không đoán được khi mất đuôi", () => {
+    expect(statusParts({ ...data.budgets[0], amount: 1000000, spent: 850000 }, 0.85)).toEqual({
+      label: "Sắp vượt ngân sách",
+      value: "(85%)",
+    });
+    expect(statusParts({ ...data.budgets[0], amount: 1000000, spent: 190000 }, 0.19)).toEqual({
+      label: "Bình thường",
+      value: "(19%)",
+    });
+  });
+
+  it("trạng thái chưa đặt ngân sách không có phần số nào để giữ", () => {
+    expect(statusParts({ ...data.budgets[2], spent: 0 }, 0).value).toBeNull();
+    expect(statusParts({ ...data.budgets[2], spent: 5000 }, 0).value).toBeNull();
+  });
+
+  it("không cắt số tiền vượt bằng dấu ba chấm", () => {
+    const over = {
+      ...data,
+      budgets: [{ ...data.budgets[0], amount: 1000000, spent: 124500000 }, ...data.budgets.slice(1)],
+    };
+    render(
+      <ToastProvider>
+        <BudgetsManager data={over} />
+      </ToastProvider>,
+    );
+
+    // 123.500.000 đ là 13 ký tự — chuỗi dài nhất mà ô này thực tế phải chứa.
+    expect(screen.getByText("123.500.000 đ")).not.toHaveClass("truncate");
+    expect(screen.getByText("Vượt ngân sách")).toHaveClass("truncate");
+    // Phần trăm của các dòng còn lại cũng không được cắt.
+    expect(screen.getAllByText(/^\(\d+%\)$/)[0]).not.toHaveClass("truncate");
   });
 });
