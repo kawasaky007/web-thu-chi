@@ -144,7 +144,8 @@ export function RecurringManager({
   );
 }
 
-function RecurringSummary({ data }: { data: RecurringPageData }) {
+// Export để test được riêng, không phải dựng cả RecurringManager.
+export function RecurringSummary({ data }: { data: RecurringPageData }) {
   const balance = data.estimatedMonthlyAmount;
   return (
     <section className="grid gap-3 sm:grid-cols-3">
@@ -177,7 +178,7 @@ function RecurringSummary({ data }: { data: RecurringPageData }) {
           </div>
           <div className="min-w-0">
             <p className="text-xs font-bold text-ink/48">Cân đối ước tính/tháng</p>
-            <p className={balance >= 0 ? "mt-0.5 truncate text-xl font-extrabold text-income" : "mt-0.5 truncate text-xl font-extrabold text-expense"}>
+            <p className={balance >= 0 ? "mt-0.5 text-xl font-extrabold text-income" : "mt-0.5 text-xl font-extrabold text-expense"}>
               {balance >= 0 ? "+" : ""}{currencyFormatter.format(Math.round(balance))}
             </p>
           </div>

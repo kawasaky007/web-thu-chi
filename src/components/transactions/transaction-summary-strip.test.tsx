@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { capBannerCopy, TransactionSummaryStrip } from "@/components/transactions/transaction-summary-strip";
+import { capBannerCopy, SUMMARY_GRID_CLASS, TransactionSummaryStrip } from "@/components/transactions/transaction-summary-strip";
 import type { TransactionAnalytics } from "@/lib/transactions/analytics";
 import { MONTH_ROW_CAP } from "@/lib/transactions/data";
 
@@ -141,5 +141,72 @@ describe("TransactionSummaryStrip", () => {
     expect(capBannerCopy(2000)).toBe("Tháng này có hơn 2.000 giao dịch. Số liệu tính trên 2.000 khoản gần nhất.");
     renderStrip({}, true);
     expect(screen.getByRole("status")).toHaveTextContent(capBannerCopy(MONTH_ROW_CAP));
+  });
+
+  // Các test dưới đây chốt một bất biến thị giác: `truncate` sinh ra để cắt văn bản
+  // mà mất đuôi vẫn còn nghĩa (tên danh mục), KHÔNG phải để cắt số. "1.020.00..."
+  // có thể là một triệu hay một trăm triệu — đó là mất dữ liệu, không phải rút gọn.
+  // jsdom không có layout engine nên test không chứng minh được "chữ vừa ô";
+  // nó chỉ chứng minh "không có gì bị cắt". Phần vừa ô đo trên preview 375px.
+  it("không cắt số tiền bằng dấu ba chấm", () => {
+    renderStrip();
+    expect(screen.getByText("4.000.000 đ")).not.toHaveClass("truncate");
+    expect(screen.getByText("10.000.000 đ")).not.toHaveClass("truncate");
+  });
+
+  it("không cắt số tiền cỡ tỷ", () => {
+    // 15 ký tự, dài hơn 4.000.000 đ tới 4 ký tự: nếu chỗ nào còn cắt thì đây lộ ra trước.
+    renderStrip({ expense: 1000000000, previous: { income: 10000000, expense: 1000000000 } });
+    const cell = screen.getByText("1.000.000.000 đ");
+    expect(cell).toBeInTheDocument();
+    expect(cell).not.toHaveClass("truncate");
+  });
+
+  it("không cắt chữ thay cho số trong cùng ô", () => {
+    // Cùng một <p> còn in "ngoài bộ lọc" và "0 trong phạm vi", không chỉ số tiền.
+    renderStrip({ incomeInScope: false, income: 0, filtered: true });
+    expect(screen.getByText("ngoài bộ lọc")).not.toHaveClass("truncate");
+  });
+
+  // Cố ý KHÔNG có test "ô Số khoản không được truncate". Chuỗi ô đó là
+  // "24 / 24 cả tháng": truncate chỉ cắt mấy chữ "cả tháng", không cắt chữ số nào,
+  // và aria-label của ô mang đủ câu. Bỏ truncate ở đó làm ô cao 3 dòng trên 375px —
+  // xấu hơn mà không cứu được dữ liệu nào. Đo được ở Task 3, xem ledger.
+  it("trần dòng vẫn còn đủ ngắn để ô Số khoản được phép truncate", () => {
+    // Đây là CHỐT CHẶN cho kết luận ngay trên, không phải test giao diện.
+    // Kết luận "truncate ở ô Số khoản là an toàn" đo trên chuỗi xấu nhất
+    // "1500 / 1500 cả tháng" (4 chữ số) ở 375px: dấu ba chấm rơi vào chữ
+    // "cả tháng", không rơi vào chữ số nào.
+    //
+    // Nếu test này đỏ: MONTH_ROW_CAP đã lên 5 chữ số, chuỗi dài thêm ~2 ký tự
+    // và phép đo cũ hết hiệu lực. ĐỪNG sửa con số trong test này cho hết đỏ —
+    // mở preview ở 375px với trần mới, xem truncate có ăn vào chữ số không;
+    // nếu có thì bỏ truncate ở dòng :100 của transaction-summary-strip.tsx
+    // và chấp nhận ô cao thêm dòng.
+    expect(MONTH_ROW_CAP).toBeLessThan(10000);
+  });
+  it("giữ cỡ chữ text-sm làm mức trên của clamp để desktop không đổi", () => {
+    // Chỉ ghim MỨC TRÊN của clamp, không ghim hệ số vw ở giữa: hệ số giữa còn phải
+    // đo trên preview và sẽ đổi, còn mức trên mà đổi thì desktop bị thu nhỏ chữ —
+    // một lỗi mới do chính bản sửa này gây ra.
+    renderStrip();
+    expect(screen.getByText("4.000.000 đ").className).toMatch(/clamp\([^)]*0\.875rem\s*\)/);
+  });
+
+  // Ba ô dàn ngang trên điện thoại để hộp chữ chỉ còn 83px ở 375px, mà
+  // "1.000.000.000 đ" cần 106px ở cỡ 12px — và vẫn cần 88px nếu hạ xuống 10px.
+  // Nghĩa là KHÔNG cỡ chữ nào cứu được; chỉ ô rộng hơn mới cứu. Hai cột dưới sm
+  // cho hộp chữ ~116px ngay cả ở 320px, dư cho chuỗi dài nhất.
+  it("xếp hai cột dưới sm để ô tiền đủ rộng, ba cột từ sm", () => {
+    expect(SUMMARY_GRID_CLASS).toMatch(/(^|\s)grid-cols-2(\s|$)/);
+    expect(SUMMARY_GRID_CLASS).toMatch(/(^|\s)sm:grid-cols-3(\s|$)/);
+    expect(SUMMARY_GRID_CLASS).not.toMatch(/(^|\s)grid-cols-3(\s|$)/);
+  });
+
+  it("ô Số khoản chiếm trọn hàng dưới khi chỉ có hai cột", () => {
+    renderStrip();
+    const cell = screen.getByRole("group", { name: /^Số khoản:/ });
+    expect(cell).toHaveClass("col-span-2");
+    expect(cell).toHaveClass("sm:col-span-1");
   });
 });

@@ -53,13 +53,20 @@ export function DashboardView({
 
       <section className="grid gap-4 xl:grid-cols-[1.35fr_0.65fr]">
         <Card className="relative overflow-hidden border-0 bg-forest text-paper">
-          <div aria-hidden="true" className="absolute -right-16 -top-20 size-56 rounded-full bg-yellow/90" />
+          {/* Vòng tròn trang trí phải nằm NGOÀI dòng số dư: vàng trên nền forest chỉ cho tương
+              phản ~1.3:1, chữ đè lên là không đọc được. Hai cỡ này đo trên preview, lấy mốc là
+              SỐ DÀI NHẤT còn vừa một dòng (mép phải hộp chứa số), không phải số đang hiển thị:
+                - size-56 cũ: đè 74px ở 375px, 66px ở 768px, và đè cả số thật 38px ở 1280px.
+                - size-36 dưới sm (card hẹp nhất): mép tròn cách số dài nhất 29–30px.
+                - size-40 từ sm: cỡ LỚN NHẤT còn thoát ở 640/768/1024/1280px, dư 13–14px.
+              Tăng cỡ nào lên một bậc (size-44) là số dài lại bị đè 10px. */}
+          <div aria-hidden="true" className="absolute -right-16 -top-20 size-36 rounded-full bg-yellow/90 sm:size-40" />
           <div aria-hidden="true" className="absolute -bottom-28 right-24 size-56 rounded-full border-[38px] border-indigo/22" />
           <CardContent className="relative flex min-h-72 flex-col justify-between p-6 sm:p-8">
             <div className="flex items-start justify-between gap-4">
               <div>
                 <p className="text-xs font-bold uppercase tracking-[0.16em] text-paper/54">Số dư tháng này</p>
-                <p className={`mt-3 max-w-[18rem] text-[clamp(2.15rem,9.5vw,4.5rem)] font-extrabold leading-none tracking-[-0.065em] ${report.summary.balance >= 0 ? "text-paper" : "text-rose"}`}>
+                <p className={`mt-3 text-[clamp(1.5rem,8.2vw,4.5rem)] font-extrabold leading-none tracking-[-0.065em] ${report.summary.balance >= 0 ? "text-paper" : "text-rose"}`}>
                   {formatSignedMoney(report.summary.balance)}
                 </p>
               </div>
@@ -109,11 +116,12 @@ export function DashboardView({
   );
 }
 
-function MetricChip({ icon: Icon, label, value, tone }: { icon: LucideIcon; label: string; value: string; tone: "income" | "expense" }) {
+// Export để test được riêng cái chip, không phải dựng cả DashboardReport giả.
+export function MetricChip({ icon: Icon, label, value, tone }: { icon: LucideIcon; label: string; value: string; tone: "income" | "expense" }) {
   return (
     <div className="rounded-2xl bg-paper/10 p-4 backdrop-blur-sm">
       <p className="flex items-center gap-1.5 text-xs font-bold text-paper/58"><Icon aria-hidden="true" className={`size-4 ${tone === "income" ? "text-mint" : "text-rose"}`} /> {label}</p>
-      <p className={`mt-2 truncate text-xl font-extrabold ${tone === "income" ? "text-mint" : "text-rose"}`}>{value}</p>
+      <p className={`mt-2 text-[clamp(0.75rem,3.85vw,1.25rem)] font-extrabold ${tone === "income" ? "text-mint" : "text-rose"}`}>{value}</p>
     </div>
   );
 }

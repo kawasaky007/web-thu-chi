@@ -169,7 +169,12 @@ export function BudgetsManager({ data }: { data: BudgetPageData }) {
                       </span>
                       {reorderPending ? <span className="shrink-0 text-indigo">Đang lưu...</span> : null}
                     </div>
-                    <DndContext collisionDetection={closestCenter} onDragEnd={handleDragEnd} sensors={sensors}>
+                    {/* `id` BẮT BUỘC phải có, không phải tuỳ chọn: thiếu nó thì dnd-kit tự sinh
+                        aria-describedby bằng một biến đếm cấp module (useUniqueId trong
+                        @dnd-kit/utilities, không dùng useId). Server đếm từ 0 còn client đã
+                        tăng sẵn, nên ra hai giá trị khác nhau và React báo hydration mismatch
+                        cho mọi nút kéo. Truyền id cố định thì useUniqueId trả thẳng id này. */}
+                    <DndContext collisionDetection={closestCenter} id="budget-sort" onDragEnd={handleDragEnd} sensors={sensors}>
                       <SortableContext items={orderedBudgets.map((budget) => budget.id)} strategy={verticalListSortingStrategy}>
                         <div aria-label="Ngân sách đã thiết lập" className="space-y-3" role="list">
                           {orderedBudgets.map((budget, index) => (
@@ -317,6 +322,7 @@ function BudgetRow({
   const ratio = hasBudget && budget.amount > 0 ? budget.spent / budget.amount : 0;
   const over = hasBudget && budget.spent > budget.amount;
   const near = hasBudget && !over && ratio >= 0.8;
+  const status = statusParts(budget, ratio);
   return (
     <div
       className={`rounded-2xl border bg-white/58 p-3 transition-[border-color,background-color,box-shadow,opacity] ${isDragging ? "relative z-10 border-indigo/35 bg-paper-raised opacity-90 shadow-[0_22px_50px_rgba(31,61,43,0.18)]" : "border-forest/8 hover:border-forest/18 hover:bg-white"}`}
@@ -329,12 +335,17 @@ function BudgetRow({
         <span className="grid size-11 shrink-0 place-items-center rounded-2xl" style={{ backgroundColor: `${budget.categoryColor}20`, color: budget.categoryColor }}>
           <Icon aria-hidden="true" className="size-5" />
         </span>
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-extrabold">{budget.categoryName}</p>
-          <p className={`mt-0.5 truncate text-xs font-semibold ${over ? "text-expense" : near ? "text-yellow-700" : "text-ink/44"}`}>{statusText(budget, ratio)}</p>
-        </div>
+        <p className="min-w-0 flex-1 truncate text-sm font-extrabold">{budget.categoryName}</p>
         <span className={`shrink-0 text-sm font-extrabold ${over ? "text-expense" : "text-forest"}`}>{hasBudget ? formatMoney(budget.amount) : "Chưa đặt"}</span>
       </div>
+      {/* Câu trạng thái nằm ở HÀNG RIÊNG chứ không chen cùng hàng với icon và số tiền:
+          đo ở 375px, chen chung thì nó chỉ còn 79px nên "Bình thường" (cần 71px) cộng
+          "(19%)" (34px) không thể cùng vừa — luôn mất một trong hai. Hàng riêng cho nó
+          trọn bề ngang thẻ. */}
+      <p className={`mt-1 flex gap-1 text-xs font-semibold ${over ? "text-expense" : near ? "text-yellow-700" : "text-ink/44"}`}>
+        <span className="truncate">{status.label}</span>
+        {status.value ? <span className="shrink-0">{status.value}</span> : null}
+      </p>
       <div className="mt-3 h-2 overflow-hidden rounded-full bg-mist"><div className={`h-full rounded-full ${over ? "bg-expense" : near ? "bg-yellow" : "bg-forest"}`} style={{ width: `${hasBudget ? Math.min(100, Math.max(0, ratio * 100)) : 0}%` }} /></div>
       <div className="mt-3 flex items-center justify-between gap-2 text-xs font-bold"><span>{formatMoney(budget.spent)} đã chi</span><span className={over ? "text-expense" : "text-ink/42"}>{hasBudget ? (over ? `Vượt ${formatMoney(budget.spent - budget.amount)}` : `Còn ${formatMoney(budget.amount - budget.spent)}`) : "Chưa đặt ngân sách"}</span></div>
       {budget.note ? <p className="mt-2 break-words text-xs font-semibold leading-5 text-ink/44" data-testid="budget-note">{budget.note}</p> : null}
@@ -397,11 +408,18 @@ function MonthControls({ month }: { month: string }) {
   return <div className="flex items-center justify-between gap-2 rounded-2xl border border-forest/10 bg-paper-raised/65 p-2"><Link aria-label="Tháng trước" className="relative grid size-11 place-items-center rounded-xl text-forest transition hover:bg-mist" href={`/budgets?month=${shiftMonth(month, -1)}`}><ChevronLeft aria-hidden="true" className="size-5" /><LinkPendingOverlay /></Link><MonthPicker ariaLabel="Chọn tháng ngân sách" hrefForMonth={(value) => `/budgets?month=${value}`} month={month} /><Link aria-label="Tháng sau" className="relative grid size-11 place-items-center rounded-xl text-forest transition hover:bg-mist" href={`/budgets?month=${shiftMonth(month, 1)}`}><ChevronRight aria-hidden="true" className="size-5" /><LinkPendingOverlay /></Link></div>;
 }
 
-function statusText(budget: BudgetView, ratio: number) {
-  if (!budget.id) return budget.spent > 0 ? "Chưa đặt ngân sách, đã có phát sinh chi." : "Chưa đặt ngân sách.";
-  if (budget.spent > budget.amount) return `Vượt ngân sách ${formatMoney(budget.spent - budget.amount)}`;
-  if (ratio >= 0.8) return `Sắp vượt ngân sách (${Math.round(ratio * 100)}%).`;
-  return `Bình thường (${Math.round(ratio * 100)}%).`;
+// Trả nhãn và phần SỐ riêng thay vì một câu liền: ô này hẹp nên phải `truncate`,
+// mà cả hai dạng câu đều đặt con số ở CUỐI — "Vượt ngân sách 1.234.567 đ" và
+// "Bình thường (19%)". Truncate ăn đúng vào con số, thứ duy nhất trong câu không
+// đoán được khi mất đuôi. Tách ra để chỉ nhãn co lại ("Vượt ngân sá…" vẫn hiểu
+// được), còn `value` để shrink-0 nên luôn hiện đủ.
+export function statusParts(budget: BudgetView, ratio: number): { label: string; value: string | null } {
+  if (!budget.id) {
+    return { label: budget.spent > 0 ? "Chưa đặt ngân sách, đã có phát sinh chi." : "Chưa đặt ngân sách.", value: null };
+  }
+  if (budget.spent > budget.amount) return { label: "Vượt ngân sách", value: formatMoney(budget.spent - budget.amount) };
+  if (ratio >= 0.8) return { label: "Sắp vượt ngân sách", value: `(${Math.round(ratio * 100)}%)` };
+  return { label: "Bình thường", value: `(${Math.round(ratio * 100)}%)` };
 }
 
 function configuredBudgets(items: BudgetView[]): ConfiguredBudget[] {
