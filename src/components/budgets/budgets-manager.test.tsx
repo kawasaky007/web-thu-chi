@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { reorderBudgetsAction } from "@/app/(app)/budgets/actions";
@@ -181,5 +181,38 @@ describe("BudgetsManager câu trạng thái", () => {
     expect(screen.getByText("Vượt ngân sách")).toHaveClass("truncate");
     // Phần trăm của các dòng còn lại cũng không được cắt.
     expect(screen.getAllByText(/^\(\d+%\)$/)[0]).not.toHaveClass("truncate");
+  });
+});
+
+// dnd-kit sinh aria-describedby bằng BIẾN ĐẾM CẤP MODULE (ids[prefix] trong
+// useUniqueId), không phải useId. Server render bắt đầu từ 0, client thì bộ đếm
+// đã tăng sẵn, nên hai bên ra "DndDescribedBy-0" và "DndDescribedBy-3" -> React
+// báo hydration mismatch. Truyền id cố định vào DndContext thì useUniqueId trả
+// thẳng id đó, hai bên khớp.
+//
+// Test này mô phỏng đúng tình huống đó: lần mount thứ nhất đóng vai server,
+// lần thứ hai đóng vai client. Bộ đếm kia là toàn cục nên nếu id không cố định,
+// hai lần sẽ khác nhau.
+describe("BudgetsManager id kéo thả ổn định giữa hai lần render", () => {
+  it("cho cùng một aria-describedby ở hai lần mount khác nhau", () => {
+    renderManager();
+    const lanDau = screen.getByRole("button", { name: "Kéo để sắp xếp ngân sách Ăn uống" }).getAttribute("aria-describedby");
+    cleanup();
+
+    renderManager();
+    const lanSau = screen.getByRole("button", { name: "Kéo để sắp xếp ngân sách Ăn uống" }).getAttribute("aria-describedby");
+
+    expect(lanDau).toBeTruthy();
+    expect(lanSau).toBe(lanDau);
+  });
+
+  it("phần tử mô tả mà aria-describedby trỏ tới có thật", () => {
+    const { baseElement } = render(
+      <ToastProvider>
+        <BudgetsManager data={data} />
+      </ToastProvider>,
+    );
+    const moTaId = screen.getByRole("button", { name: "Kéo để sắp xếp ngân sách Ăn uống" }).getAttribute("aria-describedby");
+    expect(baseElement.querySelector(`#${CSS.escape(String(moTaId))}`)).toBeInTheDocument();
   });
 });

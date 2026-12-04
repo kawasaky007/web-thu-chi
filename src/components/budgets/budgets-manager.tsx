@@ -169,7 +169,12 @@ export function BudgetsManager({ data }: { data: BudgetPageData }) {
                       </span>
                       {reorderPending ? <span className="shrink-0 text-indigo">Đang lưu...</span> : null}
                     </div>
-                    <DndContext collisionDetection={closestCenter} onDragEnd={handleDragEnd} sensors={sensors}>
+                    {/* `id` BẮT BUỘC phải có, không phải tuỳ chọn: thiếu nó thì dnd-kit tự sinh
+                        aria-describedby bằng một biến đếm cấp module (useUniqueId trong
+                        @dnd-kit/utilities, không dùng useId). Server đếm từ 0 còn client đã
+                        tăng sẵn, nên ra hai giá trị khác nhau và React báo hydration mismatch
+                        cho mọi nút kéo. Truyền id cố định thì useUniqueId trả thẳng id này. */}
+                    <DndContext collisionDetection={closestCenter} id="budget-sort" onDragEnd={handleDragEnd} sensors={sensors}>
                       <SortableContext items={orderedBudgets.map((budget) => budget.id)} strategy={verticalListSortingStrategy}>
                         <div aria-label="Ngân sách đã thiết lập" className="space-y-3" role="list">
                           {orderedBudgets.map((budget, index) => (
