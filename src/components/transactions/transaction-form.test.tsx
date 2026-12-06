@@ -107,6 +107,40 @@ describe("TransactionForm offline draft", () => {
     expect(saveButton.parentElement).toHaveClass("sticky", "bottom-0");
   });
 
+  it("hộp cuộn của form không được chừa padding dưới, nếu không footer sticky sẽ hở", () => {
+    renderForm();
+
+    // `sticky bottom-0` neo vào CONTENT BOX của hộp cuộn, không phải mép dưới của nó.
+    // Còn bao nhiêu padding-bottom thì footer đậu cao hơn mép dưới đúng bấy nhiêu, mà nội
+    // dung vẫn cuộn qua dải đó -> một hàng danh mục lòi ra DƯỚI dải nút rồi bị cắt ngang.
+    // Đo trên bản thu nhỏ ở 375px: dải hở luôn đúng bằng padding-bottom của hộp cuộn.
+    // Trên iPhone là 1.25rem + 34px vùng an toàn = 54px, đủ lọt nguyên một ô danh mục cao
+    // 96px (lòi ra ~54px); trên máy không có thanh home chỉ hở 20px nên trông như khe trống,
+    // vì vậy lỗi chỉ lộ rõ trên điện thoại. Khoảng cách dưới phải do chính footer tự lo.
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveClass("pb-0");
+    expect(dialog.className).not.toMatch(/(^|\s|:)pb-\[/);
+    expect(dialog.className).not.toMatch(/(^|\s)(md:)?p-\d/);
+
+    const saveButton = screen.getByRole("button", { name: "Lưu giao dịch" });
+    expect(saveButton.parentElement?.className).toMatch(/pb-\[calc\(.*safe-area-inset-bottom/);
+  });
+
+  it("gợi ý số tiền và cụm nút quét/máy tính xuống dòng thay vì chen một hàng", () => {
+    renderForm();
+
+    // Ở 375px hàng này không đủ chỗ cho cả câu gợi ý lẫn hai nút: "Quét hóa đơn" và
+    // "Mở máy tính" đều nowrap nên cụm nút không co được, nó tràn ra và đè lên câu gợi ý
+    // (thấy rõ trong video người dùng gửi: "Vui lòng nhập số tiền." bị nút phủ mất).
+    // Dưới sm xếp dọc; từ sm trở lên card rộng ra nên trả lại một hàng như cũ.
+    // Neo vào nút chứ không vào câu gợi ý: khi chưa nhập gì, câu gợi ý bị thay bằng
+    // "Vui lòng nhập số tiền." nên tìm theo chữ mặc định sẽ trượt.
+    const calculatorButton = screen.getByRole("button", { name: "Mở máy tính" });
+    const buttonGroup = calculatorButton.parentElement;
+    expect(buttonGroup).toHaveClass("shrink-0");
+    expect(buttonGroup?.parentElement).toHaveClass("flex-col", "sm:flex-row");
+  });
+
   it("chọn danh mục bằng lưới thay vì dropdown native", () => {
     renderForm();
 
