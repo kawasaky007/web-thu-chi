@@ -22,27 +22,45 @@ export default async function MainAppLayout({ children }: { children: ReactNode 
     membership.metadataFullName || membership.email.split("@")[0],
   );
   const householdId = membership.profile.household_id;
-  const supabase = await createServerSupabaseClient();
-  const [options, recurringDueCount, notifications] = await Promise.all([
+  const userId = membership.userId;
+
+  // KHÔNG await ba truy vấn này.
+  //
+  // Byte đầu tiên vốn đã ra sớm từ trước nhờ `app/loading.tsx` ở root — đo A/B cho thấy 24ms
+  // ở cả hai phiên bản. Thứ bị chặn không phải tài liệu, mà là KHUNG APP: trước đây layout
+  // await cả ba truy vấn dưới đây rồi mới trả markup, nên người dùng nhìn spinner cho tới khi
+  // vòng truy vấn cuối cùng về.
+  //
+  // Truyền thẳng promise xuống client component: khung app gửi đi ngay sau membership, ba
+  // tập dữ liệu này chảy về sau vào đúng ô `Suspense` của chúng. Chúng vẫn chạy song song
+  // với nhau như `Promise.all` cũ, và vẫn khởi chạy ngay tại đây chứ không đợi ai gọi.
+  //
+  // Đo trên `next start` cục bộ, trung vị 4 lần chạy ấm, trang chủ đã đăng nhập: khung app +
+  // nội dung trang tới nơi ở 790ms thay vì 1574ms. Tổng thời gian stream gần như không đổi
+  // (1574ms → 1583ms) — tức tổng công việc y hệt, chỉ là thứ tự gửi khác đi.
+  const clientPromise = createServerSupabaseClient();
+  const transactionOptionsPromise = clientPromise.then((supabase) =>
     getTransactionFormOptions(supabase, householdId),
+  );
+  const recurringDueCountPromise = clientPromise.then((supabase) =>
     getRecurringDueCount(supabase, householdId),
-    getUnreadTransactionNotifications(supabase, membership.userId, householdId),
-  ]);
+  );
+  const notificationsPromise = clientPromise.then((supabase) =>
+    getUnreadTransactionNotifications(supabase, userId, householdId),
+  );
 
   return (
     <AppShell
+      currentUserId={userId}
       email={membership.profile.email || membership.email}
       householdId={householdId}
       householdName={membership.household.name}
-      initialNotificationItems={notifications.items}
-      initialUnreadCount={notifications.unreadCount}
       initials={getInitials(profileName)}
+      notificationsPromise={notificationsPromise}
       profileName={profileName}
-      transactionCategories={options.categories}
-      transactionMembers={options.members}
-      currentUserId={membership.userId}
-      recurringDueCount={recurringDueCount}
+      recurringDueCountPromise={recurringDueCountPromise}
       todayLabel={formatVietnameseDate(new Date())}
+      transactionOptionsPromise={transactionOptionsPromise}
     >
       {children}
     </AppShell>
