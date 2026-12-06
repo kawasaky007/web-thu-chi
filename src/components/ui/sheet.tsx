@@ -15,6 +15,18 @@ type SheetProps = {
   eyebrow?: string;
   children: ReactNode;
   className?: string;
+  /**
+   * Bật khi nội dung kết thúc bằng một dải nút `sticky bottom-0`.
+   *
+   * `sticky bottom-0` neo vào CONTENT BOX của hộp cuộn chứ không phải mép dưới của nó, và
+   * phần tử sticky cũng không được phép vượt quá khối chứa nó. Nên còn bao nhiêu
+   * padding-bottom ở đây thì dải nút đậu cao hơn mép dưới đúng bấy nhiêu — trong khi nội
+   * dung vẫn cuộn qua dải đó, lòi ra DƯỚI dải nút rồi bị cắt ngang ở đáy sheet.
+   *
+   * Khi bật, khoảng cách dưới (kể cả `env(safe-area-inset-bottom)`) phải do chính dải nút
+   * tự lo bằng padding của nó.
+   */
+  stickyFooter?: boolean;
 };
 
 export function Sheet({
@@ -26,6 +38,7 @@ export function Sheet({
   eyebrow = "Nhập nhanh",
   children,
   className,
+  stickyFooter = false,
 }: SheetProps) {
   const titleId = useId();
   const descriptionId = useId();
@@ -90,7 +103,11 @@ export function Sheet({
         aria-labelledby={titleId}
         aria-modal="true"
         className={cn(
-          "sheet-enter relative z-10 max-h-[92dvh] w-full overflow-y-auto rounded-t-[2rem] border border-white/40 bg-paper px-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] pt-5 shadow-[0_-24px_90px_rgba(14,14,14,0.22)] md:max-w-lg md:rounded-[2rem] md:p-6",
+          // Padding dưới tách khỏi `md:p-6` để không có hai utility padding chồng nhau:
+          // thứ tự thắng thua giữa `p-6` và `pb-*` phụ thuộc thứ tự trong file CSS sinh ra,
+          // không phải thứ tự viết class, nên để chúng đụng nhau là tự đặt bẫy cho sau này.
+          "sheet-enter relative z-10 max-h-[92dvh] w-full overflow-y-auto rounded-t-[2rem] border border-white/40 bg-paper px-5 pt-5 shadow-[0_-24px_90px_rgba(14,14,14,0.22)] md:max-w-lg md:rounded-[2rem] md:px-6 md:pt-6",
+          stickyFooter ? "pb-0" : "pb-[calc(1.25rem+env(safe-area-inset-bottom))] md:pb-6",
           className,
         )}
         ref={dialogRef}

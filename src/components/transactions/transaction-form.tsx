@@ -232,6 +232,7 @@ export function TransactionForm({
       description={online ? "Dữ liệu được lưu ngay vào household hiện tại." : transaction ? "Cần kết nối mạng để lưu thay đổi giao dịch." : "Bạn đang offline. Giao dịch mới sẽ được giữ thành bản nháp trên thiết bị."}
       onClose={pending ? () => undefined : closeForm}
       open
+      stickyFooter
       title={transaction ? "Sửa giao dịch" : "Thêm giao dịch"}
     >
       <form action={formAction} className="grid gap-4" onSubmit={handleSubmit}>
@@ -278,11 +279,15 @@ export function TransactionForm({
             placeholder="Ví dụ: 125.000 + 25.000"
             value={amountExpression}
           />
-          <div className="mt-2 flex items-center justify-between gap-3">
-            <p className={`text-xs font-semibold ${amountResult.isValid && amountResult.value ? "text-income" : "text-ink/45"}`}>
+          {/* Ở 375px một hàng không đủ chỗ cho cả câu gợi ý lẫn hai nút. Chữ trong nút là
+              nowrap nên cụm nút không co được: nó tràn ra và đè lên câu gợi ý (thấy rõ khi
+              câu đó là "Vui lòng nhập số tiền." — dài nhất). Hạ cỡ chữ không cứu được vì
+              bề rộng tối thiểu của cụm nút mới là thứ quyết định, nên dưới sm xếp dọc. */}
+          <div className="mt-2 flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+            <p className={`min-w-0 text-xs font-semibold ${amountResult.isValid && amountResult.value ? "text-income" : "text-ink/45"}`}>
               {amountResult.isValid && amountResult.value ? `Kết quả: ${formatMoney(amountResult.value)}` : amountResult.errorMessage ?? "Có thể nhập phép tính + − × ÷ %"}
             </p>
-            <div className="flex items-center gap-2">
+            <div className="flex shrink-0 items-center gap-2">
               <ReceiptScanButton
                 categories={categories}
                 disabled={pending}
@@ -411,7 +416,11 @@ export function TransactionForm({
           {state.fieldErrors?.categoryId ? <p className="mt-2 text-xs font-semibold text-expense">{state.fieldErrors.categoryId}</p> : null}
         </fieldset>
 
-        <div className="sticky bottom-0 z-20 -mx-5 mt-1 grid grid-cols-[0.72fr_1.28fr] gap-3 border-t border-forest/10 bg-paper/96 px-5 pb-[calc(0.25rem+env(safe-area-inset-bottom))] pt-3 shadow-[0_-12px_30px_rgba(31,61,43,0.08)] backdrop-blur-xl sm:-mx-6 sm:px-6 sm:pb-0">
+        {/* Sheet đi kèm `stickyFooter` nên hộp cuộn không còn padding dưới — nếu còn, dải
+            nút này sẽ đậu cao hơn mép dưới đúng bằng chỗ padding đó và một hàng danh mục
+            lòi ra bên dưới nó rồi bị cắt. Đổi lại, khoảng cách dưới là việc của dải nút:
+            1.25rem cộng vùng an toàn trên mobile, 1.5rem từ md để khớp padding hai bên. */}
+        <div className="sticky bottom-0 z-20 -mx-5 mt-1 grid grid-cols-[0.72fr_1.28fr] gap-3 border-t border-forest/10 bg-paper/96 px-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] pt-3 shadow-[0_-12px_30px_rgba(31,61,43,0.08)] backdrop-blur-xl sm:-mx-6 sm:px-6 md:pb-6">
           <Button disabled={pending} onClick={closeForm} type="button" variant="secondary">Hủy</Button>
           <Button disabled={pending || receiptScanning || visibleCategories.length === 0 || members.length === 0 || (!online && Boolean(transaction))} type="submit">
             {pending ? "Đang lưu..." : !online && !transaction ? "Lưu bản nháp" : transaction ? "Lưu thay đổi" : "Lưu giao dịch"}

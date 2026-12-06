@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "thu-chi-";
-const CACHE_NAME = "thu-chi-shell-v4";
+const CACHE_NAME = "thu-chi-shell-v5";
 const PRECACHE_URLS = [
   "/offline.html",
   "/manifest.webmanifest",
@@ -83,7 +83,11 @@ self.addEventListener("fetch", (event) => {
 
   const isPrecached = PRECACHE_URLS.includes(url.pathname);
   const isNextStatic = url.pathname.startsWith("/_next/static/");
-  if (!isPrecached && !isNextStatic) return;
+  // Màn hình khởi động của iOS: cache lúc chạy chứ KHÔNG nạp sẵn. Cả bộ 11 tấm nặng
+  // ~1,76 MB, mà mỗi máy chỉ bao giờ cần đúng một tấm — nạp sẵn tất cả là bắt người dùng
+  // tải thừa 1,5 MB ngay lúc cài. Để cache lúc chạy thì lần mở sau lấy từ đĩa.
+  const isSplash = url.pathname.startsWith("/splash/");
+  if (!isPrecached && !isNextStatic && !isSplash) return;
 
   event.respondWith(
     caches.match(request).then((cached) => {
