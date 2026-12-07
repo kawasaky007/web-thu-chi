@@ -14,7 +14,19 @@ const report = {
 
 describe("Home", () => {
   it("hiển thị tổng quan tài chính", () => {
-    render(<DashboardView monthlyBudget={13200000} profileName="An" report={report} />);
+    render(
+      <DashboardView
+        allowanceCards={[]}
+        allowanceHandovers={[]}
+        currentUserId="member-1"
+        isCurrentMonth
+        members={[{ id: "member-1", name: "An" }]}
+        monthlyBudget={13200000}
+        profileName="An"
+        report={report}
+        today="2026-07-31"
+      />,
+    );
 
     expect(screen.getByRole("heading", { name: "Tổng quan" })).toBeInTheDocument();
     expect(screen.getByText("+24.680.000 đ")).toBeInTheDocument();

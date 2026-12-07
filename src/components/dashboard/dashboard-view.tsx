@@ -12,6 +12,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
+import { AllowanceSection } from "@/components/allowance/allowance-section";
 import { PageHeader } from "@/components/app/page-header";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { LinkPendingOverlay } from "@/components/ui/link-pending-overlay";
@@ -23,15 +24,29 @@ import type {
   DashboardReport,
   DashboardTransactionType,
 } from "@/lib/dashboard/data";
+import type { AllowanceCard } from "@/lib/allowance/balance";
+import type { HandoverRecord } from "@/lib/allowance/data";
 
 export function DashboardView({
   report,
   profileName,
   monthlyBudget,
+  allowanceCards,
+  allowanceHandovers,
+  members,
+  currentUserId,
+  today,
+  isCurrentMonth,
 }: {
   report: DashboardReport;
   profileName: string;
   monthlyBudget: number | null;
+  allowanceCards: AllowanceCard[];
+  allowanceHandovers: HandoverRecord[];
+  members: { id: string; name: string }[];
+  currentUserId: string;
+  today: string;
+  isCurrentMonth: boolean;
 }) {
   const [chartType, setChartType] = useState<DashboardTransactionType>("expense");
   const categories = useMemo(
@@ -84,6 +99,18 @@ export function DashboardView({
 
         <BudgetPaceCard monthlyBudget={monthlyBudget} ratio={spendingRatio} expense={report.summary.expense} />
       </section>
+
+      {/* Ngay dưới khối tóm tắt: đây là con số người cầm tiền cần trước khi nhìn gì khác.
+          Thẻ <section> nằm BÊN TRONG AllowanceSection, để lúc nó ẩn thì không để lại khoảng
+          trống thừa trên trang chủ của mọi household chưa dùng tính năng. */}
+      <AllowanceSection
+        cards={allowanceCards}
+        currentUserId={currentUserId}
+        handovers={allowanceHandovers}
+        isCurrentMonth={isCurrentMonth}
+        members={members}
+        today={today}
+      />
 
       <section className="mt-4 grid gap-4 lg:grid-cols-[1.08fr_0.92fr]">
         <CategoryChartCard categories={categories} chartType={chartType} total={categoryTotal} onTypeChange={setChartType} />
