@@ -9,6 +9,7 @@ import type {
 export type Database = GeneratedDatabase;
 export type Json = GeneratedJson;
 
+export type AllowanceHandover = Tables<"allowance_handovers">;
 export type Budget = Tables<"budgets">;
 export type Category = Tables<"categories">;
 export type Household = Tables<"households">;
