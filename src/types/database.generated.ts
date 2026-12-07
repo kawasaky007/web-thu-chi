@@ -39,6 +39,67 @@ export type Database = {
   }
   public: {
     Tables: {
+      allowance_handovers: {
+        Row: {
+          amount: number
+          created_at: string
+          created_by: string
+          entry_type: string
+          handed_over_on: string
+          household_id: string
+          id: string
+          note: string | null
+          request_id: string
+          to_user_id: string
+        }
+        Insert: {
+          amount: number
+          created_at?: string
+          created_by: string
+          entry_type?: string
+          handed_over_on: string
+          household_id: string
+          id?: string
+          note?: string | null
+          request_id: string
+          to_user_id: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          created_by?: string
+          entry_type?: string
+          handed_over_on?: string
+          household_id?: string
+          id?: string
+          note?: string | null
+          request_id?: string
+          to_user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "allowance_handovers_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "allowance_handovers_household_id_fkey"
+            columns: ["household_id"]
+            isOneToOne: false
+            referencedRelation: "households"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "allowance_handovers_to_user_id_fkey"
+            columns: ["to_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       budgets: {
         Row: {
           amount: number
@@ -657,6 +718,7 @@ export type Database = {
         }
       }
       current_user_household_id: { Args: never; Returns: string }
+      delete_allowance_handover: { Args: { p_id: string }; Returns: Json }
       delete_current_household: {
         Args: { confirmation_name: string }
         Returns: string
@@ -724,6 +786,17 @@ export type Database = {
       }
       materialize_due_recurring_transactions: {
         Args: { p_max_occurrences?: number; p_rule_id?: string }
+        Returns: Json
+      }
+      record_allowance_handover: {
+        Args: {
+          p_amount: number
+          p_entry_type: string
+          p_handed_over_on: string
+          p_note?: string
+          p_request_id: string
+          p_to_user_id: string
+        }
         Returns: Json
       }
       record_savings_goal_entry: {
